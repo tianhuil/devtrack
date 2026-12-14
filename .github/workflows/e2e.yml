@@ -27,6 +27,9 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
       SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
       PLAYWRIGHT_SERVER_MODE: start
+      MOCKATOO_E2E: true
+      MOCKATOO_TEST_EMAIL: ${{ secrets.MOCKATOO_TEST_EMAIL }}
+      MOCKATOO_TEST_PASSWORD: ${{ secrets.MOCKATOO_TEST_PASSWORD }}
       CI: true
     steps:
       - uses: actions/checkout@v7
@@ -53,6 +56,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key
           SUPABASE_SERVICE_ROLE_KEY=placeholder-service-role-key
           PLAYWRIGHT_SERVER_MODE=start
+          MOCKATOO_E2E=true
           GITHUB_WEBHOOK_SECRET=ci-placeholder-webhook-secret
           EOF
           pnpm run build
@@ -60,8 +64,14 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      - name: Report missing Mockatoo credentials
+        if: ${{ !env.MOCKATOO_TEST_EMAIL || !env.MOCKATOO_TEST_PASSWORD }}
+        run: echo "::notice::MOCKATOO_TEST_EMAIL and MOCKATOO_TEST_PASSWORD are not set; the full Mockatoo sign-in test will be skipped."
       - name: Run Playwright tests
         run: npx playwright test
+        env:
+          MOCKATOO_TEST_EMAIL: ${{ secrets.MOCKATOO_TEST_EMAIL }}
+          MOCKATOO_TEST_PASSWORD: ${{ secrets.MOCKATOO_TEST_PASSWORD }}
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
         if: always()
