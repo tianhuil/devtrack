@@ -10,6 +10,41 @@ const SESSION_UPDATE_AGE = 24 * 60 * 60;
 const isPlaywrightServer = process.env.PLAYWRIGHT_SERVER_MODE === "start";
 
 const GITHUB_API = "https://api.github.com";
+const MOCKATOO_ORIGIN =
+  process.env.MOCKATOO_URL ?? "https://app.mockatoo.globalunderdog.com";
+const useMockGitHub =
+  process.env.NODE_ENV !== "production" || process.env.MOCKATOO_E2E === "true";
+
+function mockGitHubProvider() {
+  const github = `${MOCKATOO_ORIGIN}/github/api/v3`;
+  return GitHubProvider({
+    clientId: process.env.GITHUB_ID ?? "",
+    clientSecret: process.env.GITHUB_SECRET ?? "",
+    authorization: {
+      url: `${MOCKATOO_ORIGIN}/github/login/oauth/authorize`,
+      params: { scope: "read:user user:email repo read:discussion read:org" },
+    },
+    token: `${MOCKATOO_ORIGIN}/github/login/oauth/access_token`,
+    userinfo: {
+      url: `${github}/user`,
+      async request({ client, tokens }) {
+        const profile = await client.userinfo(tokens.access_token ?? "");
+        if (!profile.email) {
+          const res = await fetch(`${github}/user/emails`, {
+            headers: { Authorization: `token ${tokens.access_token}` },
+          });
+          if (res.ok) {
+            const emails: { email: string; primary: boolean }[] =
+              await res.json();
+            profile.email = (emails.find((email) => email.primary) ?? emails[0])
+              ?.email;
+          }
+        }
+        return profile;
+      },
+    },
+  });
+}
 // Re-validate the stored GitHub token at most once every 24 hours per session.
 // Catches revocations within a reasonable window without adding per-request latency.
 // Without this check a revoked token silently continues for up to 30 days (JWT lifetime).
@@ -67,13 +102,17 @@ export const authOptions: NextAuthOptions = {
   // session cookie won't be read. Force non-secure cookies in this mode.
   ...(isPlaywrightServer ? { useSecureCookies: false } : {}),
   providers: [
-    GitHubProvider({
-      clientId: process.env.GITHUB_ID ?? "",
-      clientSecret: process.env.GITHUB_SECRET ?? "",
-      authorization: {
-        params: { scope: "read:user user:email repo read:discussion read:org" },
-      },
-    }),
+    useMockGitHub
+      ? mockGitHubProvider()
+      : GitHubProvider({
+          clientId: process.env.GITHUB_ID ?? "",
+          clientSecret: process.env.GITHUB_SECRET ?? "",
+          authorization: {
+            params: {
+              scope: "read:user user:email repo read:discussion read:org",
+            },
+          },
+        }),
   ],
   pages: {
     signIn: "/auth/signin",

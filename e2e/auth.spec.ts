@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+const mockatooEmail = process.env.MOCKATOO_TEST_EMAIL;
+const mockatooPassword = process.env.MOCKATOO_TEST_PASSWORD;
+
 /**
  * auth.spec.ts
  * Covers: landing page loads, "Sign in with GitHub" button present,
@@ -58,6 +61,25 @@ test("[Auth E2E] OAuth redirect fires when Sign in link is clicked", async ({
 
   // The mock returns 302 — confirm the redirect was triggered.
   expect([200, 302]).toContain(response.status());
+});
+
+test("[Auth E2E] completes GitHub sign-in with Mockatoo", async ({ page }) => {
+  test.skip(
+    !mockatooEmail || !mockatooPassword,
+    "MOCKATOO_TEST_EMAIL and MOCKATOO_TEST_PASSWORD are not set"
+  );
+
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: /sign in with github/i })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/app\.mockatoo\.globalunderdog\.com\/login/);
+  await page.locator("#email").fill(mockatooEmail as string);
+  await page.locator("#password").fill(mockatooPassword as string);
+  await page.getByRole("button", { name: "Log in with password" }).click();
+  await page.getByRole("button", { name: "Authorize" }).click();
+  await expect(page).toHaveURL(/\/dashboard(?:$|\?)/);
 });
 
 test("[Auth E2E] /dashboard redirects unauthenticated users to landing page", async ({
